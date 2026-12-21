@@ -160,7 +160,7 @@ if uploaded_photos:
 
                     response = None
                     last_err = None
-                    for model_name in ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash-lite"]:
+                    for model_name in ["gemini-3.5-flash-lite", "gemini-3.5-flash"]:
                         try:
                             response = client.models.generate_content(
                                 model=model_name,
