@@ -3,6 +3,7 @@ import os
 import time
 import tempfile
 import threading
+import base64
 import streamlit as st
 
 from dotenv import load_dotenv
@@ -21,12 +22,204 @@ except Exception:
     API_KEY = os.getenv("GEMINI_API_KEY")
     VIP_PASSCODE = os.getenv("VIP_PASSCODE")
 
+
 st.set_page_config(
-    page_title="Photo → E-Commerce Listing Pack",
+    page_title="Photo → Listing | Vantage Studio",
     page_icon="🏷️",
     layout="centered",
     initial_sidebar_state="collapsed"
 )
+
+
+st.markdown("""
+<style>
+    :root {
+        --vantage-purple: #9565f5;
+        --vantage-purple-dark: #7545d6;
+        --vantage-bg: #11100f;
+        --vantage-card: #1b1a19;
+        --vantage-border: #35312f;
+        --vantage-text: #f4f1f8;
+        --vantage-muted: #a39da8;
+    }
+
+    .stApp, [data-testid="stAppViewContainer"] {
+        background: var(--vantage-bg);
+        color: var(--vantage-text);
+    }
+
+    [data-testid="stHeader"] {
+        background: transparent;
+    }
+
+    .block-container {
+        max-width: 850px;
+        padding-top: 2.5rem;
+        padding-bottom: 3rem;
+    }
+
+    h1, h2, h3, p, label {
+        color: var(--vantage-text);
+    }
+
+    .brand-header {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        margin-bottom: 35px;
+    }
+
+    .brand-header img {
+        width: 38px;
+        height: 38px;
+        object-fit: contain;
+    }
+
+    .brand-name {
+        font-size: 17px;
+        font-weight: 800;
+        letter-spacing: -0.4px;
+        color: #f4f1f8;
+    }
+
+    .app-heading {
+        font-size: 2.15rem;
+        font-weight: 800;
+        letter-spacing: -1.2px;
+        margin-bottom: 7px;
+        color: #f4f1f8;
+    }
+
+    .app-description {
+        color: var(--vantage-muted);
+        font-size: 0.92rem;
+        line-height: 1.6;
+        margin-bottom: 23px;
+    }
+
+    .stButton > button,
+    .stDownloadButton > button {
+        background: var(--vantage-purple-dark);
+        color: white;
+        border: 1px solid var(--vantage-purple-dark);
+        border-radius: 9px;
+        font-weight: 650;
+        transition: 0.2s ease;
+    }
+
+    .stButton > button:hover,
+    .stDownloadButton > button:hover {
+        background: var(--vantage-purple);
+        border-color: var(--vantage-purple);
+        color: white;
+    }
+
+    .stButton > button:focus,
+    .stDownloadButton > button:focus {
+        box-shadow: 0 0 0 2px rgba(149, 101, 245, 0.35);
+        border-color: var(--vantage-purple);
+        color: white;
+    }
+
+    [data-testid="stFileUploader"] {
+        background: var(--vantage-card);
+        border: 1px solid #3a343e;
+        border-radius: 13px;
+        padding: 12px;
+    }
+
+    [data-testid="stFileUploaderDropzone"] {
+        background: #211f20;
+        border: 1px dashed #51445e;
+        border-radius: 10px;
+    }
+
+    [data-testid="stFileUploaderDropzone"]:hover {
+        border-color: var(--vantage-purple);
+    }
+
+    [data-testid="stMetric"] {
+        background: var(--vantage-card);
+        border: 1px solid var(--vantage-border);
+        border-radius: 12px;
+        padding: 15px 17px;
+    }
+
+    [data-testid="stMetricLabel"] {
+        color: #aaa1b2;
+    }
+
+    [data-testid="stMetricValue"] {
+        color: var(--vantage-text);
+    }
+
+    [data-testid="stTextArea"] textarea,
+    [data-testid="stTextInput"] input {
+        background: #211f20;
+        color: white;
+        border: 1px solid var(--vantage-border);
+        border-radius: 8px;
+    }
+
+    [data-testid="stSelectbox"] > div > div {
+        background: #211f20;
+        border-color: var(--vantage-border);
+        border-radius: 8px;
+    }
+
+    [data-testid="stAlert"] {
+        border-radius: 10px;
+    }
+
+    [data-testid="stProgressBar"] > div > div {
+        background-color: var(--vantage-purple);
+    }
+
+    [data-testid="stSidebar"] {
+        background: #171514;
+    }
+
+    hr {
+        border-color: var(--vantage-border);
+    }
+
+    @media (max-width: 650px) {
+        .block-container {
+            padding-top: 1.5rem;
+        }
+
+        .app-heading {
+            font-size: 1.75rem;
+        }
+
+        .brand-header {
+            margin-bottom: 27px;
+        }
+    }
+</style>
+""", unsafe_allow_html=True)
+
+
+logo_path = "vantage-studio-v-logo.png"
+
+if os.path.exists(logo_path):
+    with open(logo_path, "rb") as logo_file:
+        logo_data = base64.b64encode(logo_file.read()).decode()
+
+    st.markdown(f"""
+    <div class="brand-header">
+        <img src="data:image/png;base64,{logo_data}">
+        <span class="brand-name">VANTAGE STUDIO</span>
+    </div>
+    """, unsafe_allow_html=True)
+else:
+    st.markdown("""
+    <div class="brand-header">
+        <span style="font-size:30px;font-weight:900;color:#9565f5;">V</span>
+        <span class="brand-name">VANTAGE STUDIO</span>
+    </div>
+    """, unsafe_allow_html=True)
+
 
 MAX_HOURLY_LISTINGS = 15
 
@@ -99,12 +292,14 @@ class ListingPack(BaseModel):
     )
 
 
-st.title("🏷️ Photo → Listing & Ad Pack")
+st.markdown("""
+<div class="app-heading">🏷️ Photo → Listing</div>
+<div class="app-description">
+Upload 1–4 product photos, optionally specify the exact model,
+and generate a marketplace-ready listing and promotional pack.
+</div>
+""", unsafe_allow_html=True)
 
-st.caption(
-    "Upload 1–4 product photos, optionally specify the exact model, "
-    "and generate a marketplace-ready listing and promotional pack."
-)
 
 usage_badge = st.empty()
 
@@ -141,7 +336,7 @@ def render_usage_badge():
             usage_badge.warning(
                 f"⏳ **Hourly Limit Reached:** "
                 f"**0 / {MAX_HOURLY_LISTINGS}** packs left "
-                f"*(resets in ~{minutes_left} min)*"
+                f"this hour *(resets in ~{minutes_left} min)*"
             )
 
 
@@ -193,6 +388,7 @@ uploaded_photos = st.file_uploader(
     type=["jpg", "jpeg", "png", "webp"],
     accept_multiple_files=True
 )
+
 
 if uploaded_photos:
 
@@ -339,7 +535,6 @@ if uploaded_photos:
                 )
 
 
-
                 response = None
                 quota_hit = False
                 last_api_error = None
@@ -391,7 +586,6 @@ if uploaded_photos:
                 if response is None or response.parsed is None:
 
                     if quota_hit:
-
                         raise RuntimeError(
                             "Gemini returned HTTP 429 RESOURCE_EXHAUSTED "
                             "for both generation attempts.\n\n"
@@ -399,7 +593,6 @@ if uploaded_photos:
                         )
 
                     if last_api_error:
-
                         raise RuntimeError(
                             f"Gemini API error: {last_api_error}"
                         )
@@ -412,9 +605,7 @@ if uploaded_photos:
 
                 st.session_state["listing_pack"] = response.parsed
 
-
                 if not is_vip:
-
                     with limiter["lock"]:
                         limiter["count"] += 1
 
@@ -435,21 +626,15 @@ if uploaded_photos:
         finally:
 
             for gf in uploaded_gemini_files:
-
                 try:
                     client.files.delete(name=gf.name)
-
                 except Exception:
                     pass
 
-
             for p in temp_paths:
-
                 try:
-
                     if os.path.exists(p):
                         os.remove(p)
-
                 except Exception:
                     pass
 
@@ -465,18 +650,25 @@ if "listing_pack" in st.session_state:
         )
         return max(90, min(650, lines * 30 + 35))
 
+
     st.markdown("""
-        <style>
+    <style>
         [data-testid="stTextArea"] textarea {
-            font-size: 17px !important;
+            font-size: 16px !important;
             line-height: 1.6 !important;
-            color: #ffffff !important;
-            background-color: #242220 !important;
-            border: 1px solid #55504b !important;
+            color: #f4f1f8 !important;
+            background-color: #211f20 !important;
+            border: 1px solid #51445e !important;
+            border-radius: 9px !important;
             padding: 14px !important;
             opacity: 1 !important;
         }
-        </style>
+
+        [data-testid="stTextArea"] textarea:focus {
+            border-color: #9565f5 !important;
+            box-shadow: 0 0 0 1px #9565f5 !important;
+        }
+    </style>
     """, unsafe_allow_html=True)
 
     st.divider()
