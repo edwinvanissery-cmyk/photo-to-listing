@@ -453,9 +453,31 @@ if uploaded_photos:
                 except Exception:
                     pass
 
+
 if "listing_pack" in st.session_state:
 
     pack = st.session_state["listing_pack"]
+
+    def output_height(text, chars_per_line=78):
+        lines = sum(
+            max(1, (len(line) + chars_per_line - 1) // chars_per_line)
+            for line in text.splitlines()
+        )
+        return max(90, min(650, lines * 30 + 35))
+
+    st.markdown("""
+        <style>
+        [data-testid="stTextArea"] textarea {
+            font-size: 17px !important;
+            line-height: 1.6 !important;
+            color: #ffffff !important;
+            background-color: #242220 !important;
+            border: 1px solid #55504b !important;
+            padding: 14px !important;
+            opacity: 1 !important;
+        }
+        </style>
+    """, unsafe_allow_html=True)
 
     st.divider()
 
@@ -478,13 +500,12 @@ if "listing_pack" in st.session_state:
         f"**Pricing Notes:** {pack.pricing_notes}"
     )
 
-    st.subheader("1. SEO Listing Title (Click Copy Icon →)")
+    st.subheader("1. SEO Listing Title")
 
     st.text_area(
         "SEO Title",
         value=pack.seo_title,
-        height=100,
-        disabled=True,
+        height=output_height(pack.seo_title),
         label_visibility="collapsed"
     )
 
@@ -493,16 +514,13 @@ if "listing_pack" in st.session_state:
     full_desc = (
         pack.description
         + "\n\nKey Highlights:\n"
-        + "\n".join(
-            f"• {b}" for b in pack.bullet_highlights
-        )
+        + "\n".join(f"• {b}" for b in pack.bullet_highlights)
     )
 
     st.text_area(
         "Product Description",
         value=full_desc,
-        height=max(150, min(500, len(full_desc) // 2)),
-        disabled=True,
+        height=output_height(full_desc),
         label_visibility="collapsed"
     )
 
@@ -513,8 +531,7 @@ if "listing_pack" in st.session_state:
     st.text_area(
         "Search Tags",
         value=tags_text,
-        height=max(80, min(250, len(tags_text) // 2)),
-        disabled=True,
+        height=output_height(tags_text),
         label_visibility="collapsed"
     )
 
@@ -523,7 +540,6 @@ if "listing_pack" in st.session_state:
     st.text_area(
         "TikTok Caption",
         value=pack.tiktok_hook_and_caption,
-        height=max(100, min(300, len(pack.tiktok_hook_and_caption) // 2)),
-        disabled=True,
+        height=output_height(pack.tiktok_hook_and_caption),
         label_visibility="collapsed"
     )
