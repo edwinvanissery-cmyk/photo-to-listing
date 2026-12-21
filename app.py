@@ -158,8 +158,11 @@ if uploaded_photos:
                         f"tailored to **{platform}** buyers, and create a strong 15-second TikTok/Reels hook + caption."
                     )
 
+                    from google.genai import errors
+
                     response = None
-                    last_err = None
+                    quota_hit = False
+
                     for model_name in ["gemini-3.5-flash-lite", "gemini-3.5-flash"]:
                         try:
                             response = client.models.generate_content(
@@ -168,18 +171,27 @@ if uploaded_photos:
                                 config=types.GenerateContentConfig(
                                     tools=[{"google_search": {}}],
                                     response_mime_type="application/json",
-                                    response_schema=ListingPack
-                                )
+                                    response_schema=ListingPack,
+                                ),
                             )
                             if response and response.parsed:
                                 break
-                        except Exception as model_err:
-                            last_err = model_err
-                            continue
+                        except errors.APIError as api_err:
+                            if api_err.code == 429:
+                                quota_hit = True
+                                continue  # Check if fallback model has separate quota, else stop
+                            if api_err.code in (500, 503, 504):
+                                time.sleep(1.5)
+                                continue
+                            raise
 
                     if response is None or response.parsed is None:
-                        raise RuntimeError(f"Could not generate listing pack: {last_err}")
-
+                        if quota_hit:
+                            raise RuntimeError(
+                                "Gemini API quota limit reached (429 RESOURCE_EXHAUSTED). "
+                                "Check AI Studio rate limits/billing or try again after quota resets."
+                            )
+                        raise RuntimeError("Could not generate listing pack after trying fallback models.")
                     for gf in uploaded_gemini_files:
                         try:
                             client.files.delete(name=gf.name)
