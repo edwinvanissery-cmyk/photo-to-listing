@@ -123,14 +123,26 @@ if uploaded_photos:
                         "and create an engaging TikTok/Reels promo hook."
                     )
 
-                    response = client.models.generate_content(
-                        model="gemini-3.5-flash-lite",
-                        contents=[*uploaded_gemini_files, prompt],
-                        config=types.GenerateContentConfig(
-                            response_mime_type="application/json",
-                            response_schema=ListingPack
-                        )
-                    )
+                    response = None
+                    for model_name in ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash-lite"]:
+                        try:
+                            response = client.models.generate_content(
+                                model=model_name,
+                                contents=[*uploaded_gemini_files, prompt],
+                                config=types.GenerateContentConfig(
+                                    response_mime_type="application/json",
+                                    response_schema=ListingPack
+                                )
+                            )
+                            break  # Worked! Stop trying backup models
+                        except Exception as model_err:
+                            if "503" in str(model_err) or "429" in str(model_err):
+                                continue  # Try the next backup model automatically
+                            raise model_err
+
+                    if response is None:
+                        raise RuntimeError("All AI models are temporarily busy—please click Generate again in 10 seconds.")
+
 
                     for gf in uploaded_gemini_files:
                         client.files.delete(name=gf.name)
