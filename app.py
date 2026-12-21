@@ -339,6 +339,7 @@ if uploaded_photos:
                 )
 
 
+
                 response = None
                 quota_hit = False
                 last_api_error = None
@@ -349,43 +350,42 @@ if uploaded_photos:
                 ]
 
                 for model_name in models:
-
-                    try:
-
-                        response = client.models.generate_content(
-
-                            model=model_name,
-
-                            contents=[
-                                *uploaded_gemini_files,
-                                prompt
-                            ],
-
-                            config=types.GenerateContentConfig(
-
-                                response_mime_type="application/json",
-
-                                response_schema=ListingPack
-
+                    for attempt in range(3):
+                        try:
+                            response = client.models.generate_content(
+                                model=model_name,
+                                contents=[
+                                    *uploaded_gemini_files,
+                                    prompt
+                                ],
+                                config=types.GenerateContentConfig(
+                                    response_mime_type="application/json",
+                                    response_schema=ListingPack
+                                )
                             )
-                        )
 
-                        if response and response.parsed:
-                            break
+                            if response and response.parsed:
+                                break
 
-                    except errors.APIError as api_err:
+                        except errors.APIError as api_err:
+                            last_api_error = api_err
 
-                        last_api_error = api_err
+                            if api_err.code == 429:
+                                quota_hit = True
+                                break
 
-                        if api_err.code == 429:
-                            quota_hit = True
-                            continue
+                            if api_err.code in (500, 503, 504):
+                                if attempt < 2:
+                                    time.sleep(2 ** (attempt + 1))
+                                    continue
+                                break
 
-                        if api_err.code in (500, 503, 504):
-                            time.sleep(1.5)
-                            continue
+                            raise
 
-                        raise
+                    if response and response.parsed:
+                        break
+
+                    response = None
 
 
                 if response is None or response.parsed is None:
