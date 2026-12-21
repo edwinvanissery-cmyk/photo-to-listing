@@ -480,9 +480,12 @@ if "listing_pack" in st.session_state:
 
     st.subheader("1. SEO Listing Title (Click Copy Icon →)")
 
-    st.code(
-        pack.seo_title,
-        language=None
+    st.text_area(
+        "SEO Title",
+        value=pack.seo_title,
+        height=100,
+        disabled=True,
+        label_visibility="collapsed"
     )
 
     st.subheader("2. Product Description & Highlights")
@@ -495,23 +498,32 @@ if "listing_pack" in st.session_state:
         )
     )
 
-    st.code(
-        full_desc,
-        language=None
+    st.text_area(
+        "Product Description",
+        value=full_desc,
+        height=max(150, min(500, len(full_desc) // 2)),
+        disabled=True,
+        label_visibility="collapsed"
     )
-
 
     st.subheader("3. Search Tags / Keywords")
 
-    st.code(
-        ", ".join(pack.search_tags),
-        language=None
-    )
+    tags_text = ", ".join(pack.search_tags)
 
+    st.text_area(
+        "Search Tags",
+        value=tags_text,
+        height=max(80, min(250, len(tags_text) // 2)),
+        disabled=True,
+        label_visibility="collapsed"
+    )
 
     st.subheader("4. TikTok / Reels Promo Hook & Caption")
 
-    st.code(
-        pack.tiktok_hook_and_caption,
-        language=None
+    st.text_area(
+        "TikTok Caption",
+        value=pack.tiktok_hook_and_caption,
+        height=max(100, min(300, len(pack.tiktok_hook_and_caption) // 2)),
+        disabled=True,
+        label_visibility="collapsed"
     )
