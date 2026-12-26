@@ -98,6 +98,59 @@ st.markdown("""
         margin-bottom: 23px;
     }
 
+    @keyframes upgradeGlow {
+        0%, 100% {
+            box-shadow: 0 0 5px rgba(149, 101, 245, 0.25),
+                        0 0 12px rgba(149, 101, 245, 0.12);
+        }
+        50% {
+            box-shadow: 0 0 12px rgba(149, 101, 245, 0.55),
+                        0 0 25px rgba(149, 101, 245, 0.25);
+        }
+    }
+
+    div.st-key-upgrade_entry button {
+        background: linear-gradient(100deg, #7545d6, #9565f5);
+        border: 1px solid #a982ff;
+        color: white;
+        font-weight: 750;
+        animation: upgradeGlow 2.5s ease-in-out infinite;
+        transition: 0.2s ease;
+    }
+
+    div.st-key-upgrade_entry button:hover {
+        background: linear-gradient(100deg, #9565f5, #aa83ff);
+        border-color: #c0a5ff;
+        transform: translateY(-2px);
+        box-shadow: 0 0 18px rgba(149, 101, 245, 0.65);
+    }
+
+    .upgrade-card {
+        background: #1b1a19;
+        border: 1px solid #35312f;
+        border-radius: 14px;
+        padding: 22px;
+        height: 100%;
+    }
+
+    .upgrade-card.pro {
+        border-color: #9565f5;
+        background: linear-gradient(145deg, #211b30, #1b1a19);
+    }
+
+    .upgrade-price {
+        font-size: 2rem;
+        font-weight: 800;
+        color: #f4f1f8;
+        margin: 8px 0 15px;
+    }
+
+    .upgrade-muted {
+        color: #a39da8;
+        font-size: 0.88rem;
+        line-height: 1.6;
+    }
+
     .stButton > button,
     .stDownloadButton > button {
         background: var(--vantage-purple-dark);
@@ -120,6 +173,14 @@ st.markdown("""
         box-shadow: 0 0 0 2px rgba(149, 101, 245, 0.35);
         border-color: var(--vantage-purple);
         color: white;
+    }
+
+    .stButton > button p,
+    .stDownloadButton > button p,
+    .stButton > button span,
+    .stDownloadButton > button span {
+        color: #ffffff !important;
+        opacity: 1 !important;
     }
 
     [data-testid="stFileUploader"] {
@@ -245,6 +306,95 @@ else:
         <span class="brand-name">VANTAGE STUDIO</span>
     </div>
     """, unsafe_allow_html=True)
+
+
+if st.query_params.get("page") == "upgrade":
+
+    st.markdown("""
+    <div style="text-align:center; margin-top:15px;">
+        <div style="color:#9565f5;font-weight:750;letter-spacing:1px;">
+            VANTAGE STUDIO
+        </div>
+        <h1 style="font-size:2.2rem;margin-bottom:5px;">
+            Photo → Listing Pro
+        </h1>
+        <p style="color:#a39da8;">
+            Create better listings and streamline your selling workflow.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.divider()
+
+    free_col, pro_col = st.columns(2, gap="medium")
+
+    with free_col:
+        st.markdown("""
+        <div class="upgrade-card">
+            <h3>Free</h3>
+            <div class="upgrade-price">
+                $0 <span style="font-size:14px;font-weight:400;">/ month</span>
+            </div>
+            <p class="upgrade-muted">
+                Everything currently available in Photo → Listing.
+            </p>
+            <hr>
+            <p>✓ AI-generated listing titles</p>
+            <p>✓ Product descriptions and highlights</p>
+            <p>✓ Search tags and keywords</p>
+            <p>✓ TikTok and Reels captions</p>
+            <p>✓ AI-estimated price ranges</p>
+            <p>✓ Up to 4 photos per listing</p>
+            <p>✓ Shared hourly generation limit</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with pro_col:
+        st.markdown("""
+        <div class="upgrade-card pro">
+            <div style="color:#b99aff;font-weight:750;font-size:12px;">
+                VANTAGE PRO
+            </div>
+            <h3>Pro</h3>
+            <div class="upgrade-price">
+                $4.99 <span style="font-size:14px;font-weight:400;">/ month</span>
+            </div>
+            <p class="upgrade-muted">
+                Planned additional tools for more serious listing workflows.
+            </p>
+            <hr>
+            <p>✦ Higher listing generation limits</p>
+            <p>✦ Expanded photo processing capacity</p>
+            <p>✦ Saved listing history</p>
+            <p>✦ Reusable listing preferences</p>
+            <p>✦ Additional listing tools</p>
+            <div style="margin-top:15px;color:#b99aff;font-size:12px;">
+                Planned features — not available yet.
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.markdown("<br>", unsafe_allow_html=True)
+
+    st.info(
+        "Pro subscriptions are not available yet. "
+        "We're preparing the payment system and additional features."
+    )
+
+    if st.button("← Back to Photo → Listing", use_container_width=True):
+        st.query_params.clear()
+        st.rerun()
+
+    st.stop()
+
+
+if st.button(
+    "✦  Explore Photo → Listing Pro",
+    key="upgrade_entry",
+    use_container_width=True
+):
+    st.query_params["page"] = "upgrade"
+    st.rerun()
 
 
 MAX_HOURLY_LISTINGS = 15
