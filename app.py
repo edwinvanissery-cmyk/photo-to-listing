@@ -4,6 +4,7 @@ import time
 import tempfile
 import threading
 import base64
+import html
 import streamlit as st
 
 from dotenv import load_dotenv
@@ -151,6 +152,31 @@ st.markdown("""
 
     [data-testid="stMetricValue"] {
         color: var(--vantage-text);
+    }
+
+    .price-card {
+        background: var(--vantage-card);
+        border: 1px solid var(--vantage-border);
+        border-radius: 12px;
+        padding: 15px 17px;
+        min-height: 105px;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .price-label {
+        color: #aaa1b2;
+        font-size: 14px;
+        margin-bottom: 9px;
+    }
+
+    .price-value {
+        color: var(--vantage-text);
+        font-size: clamp(19px, 2.2vw, 27px);
+        font-weight: 600;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+        white-space: normal;
     }
 
     [data-testid="stTextArea"] textarea,
@@ -682,15 +708,24 @@ if "listing_pack" in st.session_state:
 
     m1, m2 = st.columns([1, 2])
 
-    m1.metric(
-        "Estimated Price",
-        pack.suggested_price_range
-    )
+    with m1:
+        st.markdown(
+            f"""
+            <div class="price-card">
+                <div class="price-label">Estimated Price</div>
+                <div class="price-value">
+                    {html.escape(str(pack.suggested_price_range))}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
 
-    m2.info(
-        f"**Confirmed Item:** {pack.detected_details}\n\n"
-        f"**Pricing Notes:** {pack.pricing_notes}"
-    )
+    with m2:
+        st.info(
+            f"**Confirmed Item:** {pack.detected_details}\n\n"
+            f"**Pricing Notes:** {pack.pricing_notes}"
+        )
 
     st.subheader("1. SEO Listing Title")
 
