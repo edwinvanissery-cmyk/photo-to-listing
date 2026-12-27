@@ -1,9 +1,11 @@
+
 import os
 import time
 import tempfile
-import threading
 import base64
 import html
+import json
+import hashlib
 import streamlit as st
 
 from dotenv import load_dotenv
@@ -11,16 +13,29 @@ from pydantic import BaseModel, Field
 from google import genai
 from google.genai import types
 from google.genai import errors
+from supabase import create_client
+from streamlit_cookies_controller import CookieController
+from cryptography.fernet import Fernet
 
 
 load_dotenv()
 
-try:
-    API_KEY = os.getenv("GEMINI_API_KEY") or st.secrets.get("GEMINI_API_KEY")
-    VIP_PASSCODE = os.getenv("VIP_PASSCODE") or st.secrets.get("VIP_PASSCODE")
-except Exception:
-    API_KEY = os.getenv("GEMINI_API_KEY")
-    VIP_PASSCODE = os.getenv("VIP_PASSCODE")
+
+def get_setting(name):
+    value = os.getenv(name)
+    if value:
+        return value
+    try:
+        return st.secrets.get(name)
+    except Exception:
+        return None
+
+
+API_KEY = get_setting("GEMINI_API_KEY")
+VIP_PASSCODE = get_setting("VIP_PASSCODE")
+SUPABASE_URL = get_setting("SUPABASE_URL")
+SUPABASE_KEY = get_setting("SUPABASE_PUBLISHABLE_KEY")
+COOKIE_PASSWORD = get_setting("SUPABASE_COOKIE_PASSWORD")
 
 
 st.set_page_config(
@@ -396,7 +411,8 @@ if st.button(
     st.rerun()
 
 
-MAX_HOURLY_LISTINGS = 15
+DAILY_LIMIT = 2
+COOKIE_NAME = "vantage_photo_session"
 
 
 @st.cache_resource
@@ -404,26 +420,137 @@ def get_genai_client(api_key: str):
     return genai.Client(api_key=api_key)
 
 
-@st.cache_resource
-def get_global_limiter():
-    return {
-        "count": 0,
-        "reset_time": time.time() + 3600,
-        "lock": threading.Lock()
+if not all([SUPABASE_URL, SUPABASE_KEY, COOKIE_PASSWORD]):
+    st.error(
+        "Supabase is not configured. Add SUPABASE_URL, "
+        "SUPABASE_PUBLISHABLE_KEY, and SUPABASE_COOKIE_PASSWORD "
+        "to Streamlit Secrets."
+    )
+    st.stop()
+
+
+cookie_controller = CookieController(key="vantage_photo_cookies")
+
+if "photo_cookie_component_loaded" not in st.session_state:
+    cookie_controller.getAll()
+    time.sleep(1)
+    st.session_state["photo_cookie_component_loaded"] = True
+    st.rerun()
+
+
+fernet_key = base64.urlsafe_b64encode(
+    hashlib.sha256(COOKIE_PASSWORD.encode()).digest()
+)
+fernet = Fernet(fernet_key)
+
+
+def save_supabase_session(session):
+    if not session:
+        return
+
+    session_data = {
+        "access_token": session.access_token,
+        "refresh_token": session.refresh_token
     }
 
+    encrypted = fernet.encrypt(
+        json.dumps(session_data).encode()
+    ).decode()
 
-limiter = get_global_limiter()
+    cookie_controller.set(
+        COOKIE_NAME,
+        encrypted,
+        max_age=60 * 60 * 24 * 30,
+        path="/",
+        secure=True,
+        same_site="lax"
+    )
 
 
-def reset_limiter_if_needed():
-    with limiter["lock"]:
-        if time.time() >= limiter["reset_time"]:
-            limiter["count"] = 0
-            limiter["reset_time"] = time.time() + 3600
+def restore_supabase_session():
+    encrypted = cookie_controller.get(COOKIE_NAME)
+
+    if not encrypted:
+        return None
+
+    try:
+        session_data = json.loads(
+            fernet.decrypt(encrypted.encode()).decode()
+        )
+        return session_data
+    except Exception:
+        cookie_controller.remove(COOKIE_NAME)
+        return None
 
 
-reset_limiter_if_needed()
+supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+
+saved_session = restore_supabase_session()
+
+if saved_session:
+    try:
+        supabase.auth.set_session(
+            saved_session["access_token"],
+            saved_session["refresh_token"]
+        )
+    except Exception:
+        cookie_controller.remove(COOKIE_NAME)
+
+try:
+    current_session = supabase.auth.get_session()
+
+    if not current_session:
+        auth_response = supabase.auth.sign_in_anonymously()
+        current_session = auth_response.session
+
+    if not current_session:
+        raise RuntimeError("Supabase did not create a user session.")
+
+    save_supabase_session(current_session)
+
+except Exception as e:
+    st.error("Couldn't start your secure usage-tracking session.")
+    st.code(str(e))
+    st.stop()
+
+
+def persist_current_session():
+    try:
+        session = supabase.auth.get_session()
+        if session:
+            save_supabase_session(session)
+    except Exception:
+        pass
+
+
+def get_daily_usage():
+    response = supabase.rpc(
+        "get_daily_usage",
+        {"p_app_id": "photo"}
+    ).execute()
+
+    result = response.data
+
+    if not result:
+        raise RuntimeError("Supabase did not return a usage result.")
+
+    return result[0] if isinstance(result, list) else result
+
+
+def consume_listing_generation():
+    response = supabase.rpc(
+        "consume_daily_usage",
+        {"p_app_id": "photo"}
+    ).execute()
+
+    result = response.data
+
+    if not result:
+        raise RuntimeError("Supabase did not return a usage result.")
+
+    persist_current_session()
+
+    return result[0] if isinstance(result, list) else result
 
 
 with st.sidebar.expander("Admin Access"):
@@ -480,39 +607,70 @@ usage_badge = st.empty()
 
 
 def render_usage_badge():
-
-    reset_limiter_if_needed()
-
-    with limiter["lock"]:
-        count = limiter["count"]
-        reset_time = limiter["reset_time"]
-
     if is_vip:
         usage_badge.success(
             "👑 **VIP MODE ACTIVE** — Unlimited listing packs unlocked"
         )
+        return
 
-    else:
-        remaining = max(0, MAX_HOURLY_LISTINGS - count)
+    try:
+        usage = get_daily_usage()
+        used = int(usage["used"])
+        daily_limit = int(usage["daily_limit"])
+        remaining = max(0, daily_limit - used)
 
-        minutes_left = max(
-            1,
-            int((reset_time - time.time()) // 60) + 1
+        usage_badge.info(
+            f"⚡ **Free plan:** {used}/{daily_limit} listing generations used today"
         )
 
-        if remaining > 0:
-            usage_badge.info(
-                f"⚡ **Free Community Pool:** "
-                f"**{remaining} / {MAX_HOURLY_LISTINGS}** listing packs left "
-                f"this hour *(resets in ~{minutes_left} min)*"
-            )
+        st.progress(
+            min(used / daily_limit, 1.0),
+            text=f"{remaining} of {daily_limit} daily generations remaining"
+        )
 
-        else:
-            usage_badge.warning(
-                f"⏳ **Hourly Limit Reached:** "
-                f"**0 / {MAX_HOURLY_LISTINGS}** packs left "
-                f"this hour *(resets in ~{minutes_left} min)*"
-            )
+        if remaining == 0:
+            st.warning("You've reached today's listing generation limit.")
+
+        st.markdown("**⏳ Daily limit resets in**")
+        st.components.v1.html(
+            """
+            <div id="photo-countdown"
+                 style="font-family: sans-serif; color: #f4f1f8;
+                        font-size: 25px; font-weight: 700;
+                        padding: 4px 0 10px 0;">
+                00:00:00
+            </div>
+            <script>
+            const target = new Date();
+            target.setUTCHours(24, 0, 0, 0);
+
+            function updatePhotoCountdown() {
+                const now = new Date();
+                const remaining = Math.max(0, target - now);
+                const hours = Math.floor(remaining / 3600000);
+                const minutes = Math.floor((remaining % 3600000) / 60000);
+                const seconds = Math.floor((remaining % 60000) / 1000);
+                const el = document.getElementById("photo-countdown");
+
+                if (el) {
+                    el.textContent =
+                        String(hours).padStart(2, "0") + ":" +
+                        String(minutes).padStart(2, "0") + ":" +
+                        String(seconds).padStart(2, "0");
+                }
+            }
+
+            updatePhotoCountdown();
+            setInterval(updatePhotoCountdown, 1000);
+            </script>
+            """,
+            height=65
+        )
+
+    except Exception:
+        usage_badge.warning(
+            "Couldn't load your usage information. Please refresh the page."
+        )
 
 
 render_usage_badge()
@@ -585,31 +743,29 @@ if uploaded_photos:
 
     client = get_genai_client(API_KEY)
 
-    reset_limiter_if_needed()
-
-    with limiter["lock"]:
-        current_count = limiter["count"]
-        reset_time = limiter["reset_time"]
-
-    if not is_vip and current_count >= MAX_HOURLY_LISTINGS:
-
-        minutes_left = max(
-            1,
-            int((reset_time - time.time()) // 60) + 1
-        )
-
-        st.warning(
-            f"Hourly free limit reached ({MAX_HOURLY_LISTINGS} packs/hr). "
-            f"Resets in ~{minutes_left} min!"
-        )
-
-        st.stop()
-
     if st.button(
         "⚡ Generate Sell-Ready Listing Pack",
         type="primary",
         use_container_width=True
     ):
+
+        if not is_vip:
+            try:
+                usage_result = consume_listing_generation()
+
+                if not usage_result["allowed"]:
+                    st.warning(
+                        "You've reached today's free listing generation limit. "
+                        "Your allowance resets at midnight UTC."
+                    )
+                    st.rerun()
+
+                render_usage_badge()
+
+            except Exception as e:
+                st.error("Couldn't verify your daily usage limit.")
+                st.code(str(e))
+                st.stop()
 
         uploaded_gemini_files = []
         temp_paths = []
@@ -779,12 +935,6 @@ if uploaded_photos:
 
 
                 st.session_state["listing_pack"] = response.parsed
-
-                if not is_vip:
-                    with limiter["lock"]:
-                        limiter["count"] += 1
-
-                render_usage_badge()
 
                 st.rerun()
 
