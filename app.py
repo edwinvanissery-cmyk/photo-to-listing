@@ -99,6 +99,40 @@ st.markdown("""
         color: var(--vantage-text);
     }
 
+    @keyframes loginCardGlow {
+        0%, 100% {
+            box-shadow: 0 0 0 1px rgba(149, 101, 245, 0.30),
+                        0 0 14px rgba(149, 101, 245, 0.10);
+            border-color: rgba(149, 101, 245, 0.55);
+        }
+        50% {
+            box-shadow: 0 0 0 1px rgba(149, 101, 245, 0.55),
+                        0 0 24px rgba(149, 101, 245, 0.22);
+            border-color: rgba(169, 130, 255, 0.90);
+        }
+    }
+
+    .st-key-google_login_card {
+        background: linear-gradient(135deg, rgba(149, 101, 245, 0.10), #1b1a19 58%);
+        border: 1px solid rgba(149, 101, 245, 0.60);
+        border-radius: 14px;
+        padding: 5px 16px 10px 16px;
+        animation: loginCardGlow 3.4s ease-in-out infinite;
+    }
+
+    .st-key-google_login_card [data-testid="stButton"] button {
+        background: linear-gradient(100deg, #7545d6, #9565f5);
+        border: 1px solid #a982ff;
+        box-shadow: 0 0 12px rgba(149, 101, 245, 0.24);
+        font-weight: 750;
+    }
+
+    .st-key-google_login_card [data-testid="stButton"] button:hover {
+        background: linear-gradient(100deg, #9565f5, #aa83ff);
+        box-shadow: 0 0 20px rgba(149, 101, 245, 0.48);
+        transform: translateY(-1px);
+    }
+
     [data-testid="stHeader"] {
         background: transparent;
     }
@@ -539,7 +573,7 @@ and generate a marketplace-ready listing and promotional pack.
 """, unsafe_allow_html=True)
 
 if not is_logged_in:
-    with st.container(border=True):
+    with st.container(key="google_login_card", border=True):
         st.subheader("Save your daily usage")
         st.caption("Sign in with Google to keep your free daily listing generations connected to your account.")
         if st.button(
