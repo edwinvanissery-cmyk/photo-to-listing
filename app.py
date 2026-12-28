@@ -4,8 +4,6 @@ import time
 import tempfile
 import base64
 import html
-import json
-import hashlib
 import streamlit as st
 
 from dotenv import load_dotenv
@@ -14,8 +12,6 @@ from google import genai
 from google.genai import types
 from google.genai import errors
 from supabase import create_client
-from streamlit_cookies_controller import CookieController
-from cryptography.fernet import Fernet
 
 
 load_dotenv()
@@ -34,8 +30,7 @@ def get_setting(name):
 API_KEY = get_setting("GEMINI_API_KEY")
 VIP_PASSCODE = get_setting("VIP_PASSCODE")
 SUPABASE_URL = get_setting("SUPABASE_URL")
-SUPABASE_KEY = get_setting("SUPABASE_PUBLISHABLE_KEY")
-COOKIE_PASSWORD = get_setting("SUPABASE_COOKIE_PASSWORD")
+SUPABASE_SECRET_KEY = get_setting("SUPABASE_SECRET_KEY")
 
 
 st.set_page_config(
@@ -45,6 +40,59 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
+
+
+if not all([SUPABASE_URL, SUPABASE_SECRET_KEY]):
+    st.error(
+        "Supabase is not configured. Add SUPABASE_URL and "
+        "SUPABASE_SECRET_KEY to Streamlit Secrets."
+    )
+    st.stop()
+
+if not st.user.is_logged_in:
+    st.markdown(
+        """
+        <div style="text-align:center; padding:55px 10px 25px;">
+            <div style="color:#9565f5;font-size:13px;font-weight:800;letter-spacing:1px;">
+                VANTAGE STUDIO
+            </div>
+            <h1 style="margin:12px 0 8px;">Photo → Listing</h1>
+            <p style="color:#a39da8;">Sign in with Google to start creating product listings.</p>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+    if st.button("Continue with Google", type="primary", use_container_width=True):
+        st.login()
+    st.stop()
+
+google_user_id = st.user.get("sub")
+google_email = st.user.get("email", "")
+email_verified = st.user.get("email_verified")
+token_expiry = st.user.get("exp")
+
+if token_expiry:
+    try:
+        if int(token_expiry) <= int(time.time()):
+            st.logout()
+            st.stop()
+    except (TypeError, ValueError):
+        st.error("Your Google login could not be validated. Please sign in again.")
+        if st.button("Sign out"):
+            st.logout()
+        st.stop()
+
+if not google_user_id or email_verified is not True:
+    st.error("A verified Google account is required. Please sign out and sign in again.")
+    if st.button("Sign out"):
+        st.logout()
+    st.stop()
+
+@st.cache_resource
+def get_supabase_client(url: str, secret_key: str):
+    return create_client(url, secret_key)
+
+supabase = get_supabase_client(SUPABASE_URL, SUPABASE_SECRET_KEY)
 
 st.markdown("""
 <style>
@@ -412,145 +460,44 @@ if st.button(
 
 
 DAILY_LIMIT = 2
-COOKIE_NAME = "vantage_photo_session"
-
 
 @st.cache_resource
 def get_genai_client(api_key: str):
     return genai.Client(api_key=api_key)
 
 
-if not all([SUPABASE_URL, SUPABASE_KEY, COOKIE_PASSWORD]):
-    st.error(
-        "Supabase is not configured. Add SUPABASE_URL, "
-        "SUPABASE_PUBLISHABLE_KEY, and SUPABASE_COOKIE_PASSWORD "
-        "to Streamlit Secrets."
-    )
-    st.stop()
-
-
-cookie_controller = CookieController(key="vantage_photo_cookies")
-
-if "photo_cookie_component_loaded" not in st.session_state:
-    cookie_controller.getAll()
-    time.sleep(1)
-    st.session_state["photo_cookie_component_loaded"] = True
-    st.rerun()
-
-
-fernet_key = base64.urlsafe_b64encode(
-    hashlib.sha256(COOKIE_PASSWORD.encode()).digest()
-)
-fernet = Fernet(fernet_key)
-
-
-def save_supabase_session(session):
-    if not session:
-        return
-
-    session_data = {
-        "access_token": session.access_token,
-        "refresh_token": session.refresh_token
-    }
-
-    encrypted = fernet.encrypt(
-        json.dumps(session_data).encode()
-    ).decode()
-
-    cookie_controller.set(
-        COOKIE_NAME,
-        encrypted,
-        max_age=60 * 60 * 24 * 30,
-        path="/",
-        secure=True,
-        same_site="lax"
-    )
-
-
-def restore_supabase_session():
-    encrypted = cookie_controller.get(COOKIE_NAME)
-
-    if not encrypted:
-        return None
-
-    try:
-        session_data = json.loads(
-            fernet.decrypt(encrypted.encode()).decode()
-        )
-        return session_data
-    except Exception:
-        cookie_controller.remove(COOKIE_NAME)
-        return None
-
-
-supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
-
-saved_session = restore_supabase_session()
-
-if saved_session:
-    try:
-        supabase.auth.set_session(
-            saved_session["access_token"],
-            saved_session["refresh_token"]
-        )
-    except Exception:
-        cookie_controller.remove(COOKIE_NAME)
-
-try:
-    current_session = supabase.auth.get_session()
-
-    if not current_session:
-        auth_response = supabase.auth.sign_in_anonymously()
-        current_session = auth_response.session
-
-    if not current_session:
-        raise RuntimeError("Supabase did not create a user session.")
-
-    save_supabase_session(current_session)
-
-except Exception as e:
-    st.error("Couldn't start your secure usage-tracking session.")
-    st.code(str(e))
-    st.stop()
-
-
-def persist_current_session():
-    try:
-        session = supabase.auth.get_session()
-        if session:
-            save_supabase_session(session)
-    except Exception:
-        pass
-
-
 def get_daily_usage():
     response = supabase.rpc(
-        "get_daily_usage",
-        {"p_app_id": "photo"}
+        "get_google_daily_usage",
+        {
+            "p_user_id": google_user_id,
+            "p_app_id": "photo"
+        }
     ).execute()
 
     result = response.data
-
     if not result:
         raise RuntimeError("Supabase did not return a usage result.")
-
     return result[0] if isinstance(result, list) else result
 
 
 def consume_listing_generation():
     response = supabase.rpc(
-        "consume_daily_usage",
-        {"p_app_id": "photo"}
+        "consume_google_daily_usage",
+        {
+            "p_user_id": google_user_id,
+            "p_app_id": "photo"
+        }
     ).execute()
 
     result = response.data
-
     if not result:
         raise RuntimeError("Supabase did not return a usage result.")
-
-    persist_current_session()
-
     return result[0] if isinstance(result, list) else result
+
+
+st.sidebar.caption(f"Signed in as {google_email}")
+st.sidebar.button("Sign out", on_click=st.logout, use_container_width=True)
 
 
 with st.sidebar.expander("Admin Access"):
