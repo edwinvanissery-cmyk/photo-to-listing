@@ -49,44 +49,32 @@ if not all([SUPABASE_URL, SUPABASE_SECRET_KEY]):
     )
     st.stop()
 
-if not st.user.is_logged_in:
-    st.markdown(
-        """
-        <div style="text-align:center; padding:55px 10px 25px;">
-            <div style="color:#9565f5;font-size:13px;font-weight:800;letter-spacing:1px;">
-                VANTAGE STUDIO
-            </div>
-            <h1 style="margin:12px 0 8px;">Photo → Listing</h1>
-            <p style="color:#a39da8;">Sign in with Google to start creating product listings.</p>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-    if st.button("Continue with Google", type="primary", use_container_width=True):
-        st.login()
-    st.stop()
+is_logged_in = st.user.is_logged_in
+google_user_id = None
+google_email = ""
 
-google_user_id = st.user.get("sub")
-google_email = st.user.get("email", "")
-email_verified = st.user.get("email_verified")
-token_expiry = st.user.get("exp")
+if is_logged_in:
+    google_user_id = st.user.get("sub")
+    google_email = st.user.get("email", "")
+    email_verified = st.user.get("email_verified")
+    token_expiry = st.user.get("exp")
 
-if token_expiry:
-    try:
-        if int(token_expiry) <= int(time.time()):
-            st.logout()
+    if token_expiry:
+        try:
+            if int(token_expiry) <= int(time.time()):
+                st.logout()
+                st.stop()
+        except (TypeError, ValueError):
+            st.error("Your Google login could not be validated. Please sign in again.")
+            if st.button("Sign out"):
+                st.logout()
             st.stop()
-    except (TypeError, ValueError):
-        st.error("Your Google login could not be validated. Please sign in again.")
+
+    if not google_user_id or email_verified is not True:
+        st.error("A verified Google account is required. Please sign out and sign in again.")
         if st.button("Sign out"):
             st.logout()
         st.stop()
-
-if not google_user_id or email_verified is not True:
-    st.error("A verified Google account is required. Please sign out and sign in again.")
-    if st.button("Sign out"):
-        st.logout()
-    st.stop()
 
 @st.cache_resource
 def get_supabase_client(url: str, secret_key: str):
@@ -496,8 +484,9 @@ def consume_listing_generation():
     return result[0] if isinstance(result, list) else result
 
 
-st.sidebar.caption(f"Signed in as {google_email}")
-st.sidebar.button("Sign out", on_click=st.logout, use_container_width=True)
+if is_logged_in:
+    st.sidebar.caption(f"Signed in as {google_email}")
+    st.sidebar.button("Sign out", on_click=st.logout, use_container_width=True)
 
 
 with st.sidebar.expander("Admin Access"):
@@ -548,6 +537,19 @@ Upload 1–4 product photos, optionally specify the exact model,
 and generate a marketplace-ready listing and promotional pack.
 </div>
 """, unsafe_allow_html=True)
+
+if not is_logged_in:
+    with st.container(border=True):
+        st.subheader("Save your daily usage")
+        st.caption("Sign in with Google to keep your free daily listing generations connected to your account.")
+        if st.button(
+            "Continue with Google",
+            type="primary",
+            use_container_width=True,
+            key="photo_google_login"
+        ):
+            st.login()
+        st.caption("You can upload product photos below. Sign-in is required only when you start generating a listing.")
 
 
 usage_badge = st.empty()
@@ -620,7 +622,8 @@ def render_usage_badge():
         )
 
 
-render_usage_badge()
+if is_logged_in:
+    render_usage_badge()
 
 
 col_plat, col_cond = st.columns(2)
@@ -695,6 +698,11 @@ if uploaded_photos:
         type="primary",
         use_container_width=True
     ):
+
+        if not is_logged_in:
+            st.warning("Sign in with Google to start generating a listing and save your daily usage.")
+            st.login()
+            st.stop()
 
         if not is_vip:
             try:
